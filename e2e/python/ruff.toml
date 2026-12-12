@@ -1,0 +1,3 @@
+# Extends the repo config; marks e2e/python modules (config, api, pages) as first-party for isort.
+extend = "../../pyproject.toml"
+src = ["."]
