@@ -123,3 +123,7 @@ stats.json
 .karma/
 **/.karma/
 
+
+# Browser end-to-end tests (e2e/)
+e2e/.env
+e2e/python/.auth/
