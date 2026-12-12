@@ -5,8 +5,8 @@ the suite works, what we had to work around, and the **changes needed in other r
 No other repository has been changed yet. The workarounds live in this repo until those changes
 land.
 
-- Suite: `e2e/python/tests/workbench/`. Run it with `uv run pytest e2e/python/tests/workbench`.
-- Setup and conventions: `e2e/README.md` and `docs/tests-setup.md`.
+- Suite: `browser_tests/workbench/`. Run it with `uv run --group workbench pytest browser_tests/workbench/python`.
+- Setup and conventions: `browser_tests/README.md`, `browser_tests/workbench/README.md` and `docs/tests-setup.md`.
 - Versions when this was written: xblock-sdk 0.15.2, XBlock 5.x, Playwright for Python 1.5x, jQuery 2.2.3 (bundled with the workbench).
 
 ## Why this layer
@@ -15,7 +15,7 @@ The workbench renders a block's real `student_view` and `studio_view`, runs its 
 calls its handlers. It has no Studio, LMS or MFEs. That makes it:
 
 - **Fast and hermetic.** About 25s for 10 tests, with a fresh sqlite DB per session. It needs no Tutor and no `.env`.
-- **CI-friendly.** Everything runs from `uv sync --group e2e`.
+- **CI-friendly.** Everything runs from `uv sync --group workbench`.
 - **Able to test multiple learners.** `?student=<id>` switches learners, so shared state (like Word Cloud's
   combined word counts) can be tested without real users.
 
@@ -25,16 +25,17 @@ the LMS/MFE iframes.
 ## How the suite works
 
 ```
-e2e/python/
+browser_tests/workbench/python/
+  conftest.py      # workbench_url (session server), workbench_page (state reset + seeded random)
+  pytest.ini
   workbench_app/
     apps.py        # adapts the workbench at startup (see "Workarounds")
     settings.py    # workbench.settings + this app
     scenarios.py   # BLOCKS (tag -> class) and SCENARIOS (key -> OLX)
   pages/
     workbench.py   # WorkbenchScenario: open a scenario as a learner, find one block, CSRF helper
-    word_cloud.py  # WordCloud: the block's own markup, shared with the Tutor suite
-  tests/workbench/
-    conftest.py    # workbench_url (session server), workbench_page (state reset + seeded random)
+    word_cloud.py  # WordCloud: the block's own markup (a copy also lives in the e2e suite)
+  tests/
     test_word_cloud.py
 ```
 
@@ -58,12 +59,12 @@ e2e/python/
    Tags this repo already registers in `pyproject.toml` (the `_*_extracted` ones) must **not** be
    added. A second registration raises `AmbiguousPluginError`.
 2. Add scenarios (OLX) to `SCENARIOS`.
-3. Add `tests/workbench/test_<block>.py`, plus a component page object in `pages/` if the block has
+3. Add `tests/test_<block>.py`, plus a component page object in `pages/` if the block has
    its own markup.
 
 ## Workarounds in this repo
 
-Each workaround below exists because of an issue listed in the next section. Remove a workaround
+Paths are relative to `browser_tests/workbench/python/` unless stated. Each workaround below exists because of an issue listed in the next section. Remove a workaround
 once its upstream fix is released.
 
 | # | Workaround | Where | Remove when |
@@ -72,10 +73,10 @@ once its upstream fix is released.
 | W2 | Register blocks under their production tag through `XBlock.extra_entry_points` | `workbench_app/apps.py` | X1 is fixed (then the `_*_extracted` tags work) |
 | W3 | Patch `WorkbenchRuntime.get_policy = lambda self, usage_id: {}` | `workbench_app/apps.py` | S3 or X3 |
 | W4 | Add the `X-CSRFToken` header to `submit_studio_edits` with `page.route()` | `pages/workbench.py` | S4 |
-| W5 | Run the server in a temp folder that has a `var/` directory | `tests/workbench/conftest.py` | S5 (the temp folder still helps with L1) |
-| W6 | Seed `Math.random` in the page | `tests/workbench/conftest.py` | Never; it's a test technique, not a bug fix |
-| W7 | Strict xfail `test_block_works_under_any_tag` | `tests/workbench/test_word_cloud.py` | X1 |
-| W8 | `pytest.ini` filters pytest-playwright's `PytestRemovedIn10Warning` | `e2e/python/pytest.ini` | pytest-playwright fixes its `base_url` fixture |
+| W5 | Run the server in a temp folder that has a `var/` directory | `conftest.py` | S5 (the temp folder still helps with L1) |
+| W6 | Seed `Math.random` in the page | `conftest.py` | Never; it's a test technique, not a bug fix |
+| W7 | Strict xfail `test_block_works_under_any_tag` | `tests/test_word_cloud.py` | X1 |
+| W8 | `pytest.ini` filters pytest-playwright's `PytestRemovedIn10Warning` | `pytest.ini` (both suites) | pytest-playwright fixes its `base_url` fixture |
 
 ## Changes needed in other repositories
 

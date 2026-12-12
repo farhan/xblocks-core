@@ -114,12 +114,19 @@ ci = [
     "tox",
     "tox-uv",
 ]
-# Browser end-to-end tests under e2e/ (not run by tox). See e2e/README.md.
+# Browser tests under browser_tests/ (not run by tox). See browser_tests/README.md.
+# Playwright against a real Open edX stack (e.g. tutor dev).
 e2e = [
     "playwright",
     "pytest",
     "pytest-playwright",
     "python-dotenv",
+]
+# Playwright against the xblock-sdk workbench.
+workbench = [
+    "playwright",
+    "pytest",
+    "pytest-playwright",
     "xblock-sdk>=0.15",
 ]
 dev = [

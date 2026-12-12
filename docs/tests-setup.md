@@ -11,8 +11,8 @@ and more fragile, so keep them for what only they can check.
 |---|---|---|---|---|
 | Python unit tests | Block logic, handlers, fields, OLX, rendering of `student_view` | Many | `src/<block>/tests/` | Yes |
 | JS tests | Block JavaScript in a real browser (DOM, events, AJAX calls mocked) | Medium | `src/<block>/assets/` (Karma) or `src/<block>/js_tests/` (Vitest) | Yes |
-| Workbench (Playwright + xblock-sdk) | The real `student_view`, JS and handlers together; several learners; `studio_view` | Medium | `e2e/python/tests/workbench/` | Not yet (can run anywhere) |
-| E2E on a real stack (Playwright + Tutor) | Studio add/edit/publish, LMS learner flow, platform integration | Few | `e2e/python/tests/tutor/` | No (local) |
+| Workbench (Playwright + xblock-sdk) | The real `student_view`, JS and handlers together; several learners; `studio_view` | Medium | `browser_tests/workbench/` | Not yet (can run anywhere) |
+| E2E on a real stack (Playwright + Tutor) | Studio add/edit/publish, LMS learner flow, platform integration | Few | `browser_tests/e2e/` | No (local) |
 
 For example, for the Word Cloud block:
 
@@ -61,21 +61,22 @@ There are two setups in the repo:
 Browser tests against the xblock-sdk workbench. They need no Open edX stack and no `.env`.
 
 ```sh
-uv sync --group e2e
+uv sync --group workbench
 uv run playwright install chromium
-uv run pytest e2e/python/tests/workbench
+uv run --group workbench pytest browser_tests/workbench/python
 ```
 
 The session fixture starts the workbench on a free port with a fresh sqlite database, and each test
 starts from reset block state. Blocks and scenarios are defined in
-`e2e/python/workbench_app/scenarios.py`. See `e2e/README.md` for how the workbench is adapted and how
+`browser_tests/workbench/python/workbench_app/scenarios.py`. See `browser_tests/workbench/README.md` for how the workbench is adapted and how
 to add a block, and `docs/xblocks-sdk-playwright-tests.md` for the workarounds and the changes
 needed in xblock-sdk and other repositories.
 
 ## 4. End-to-end tests on Tutor (Playwright, Python)
 
-Browser tests against a real Open edX stack. They live in `e2e/python/tests/tutor/` and are **not**
-run by `tox` or CI. See `e2e/README.md` for the conventions.
+Browser tests against a real Open edX stack. They live in `browser_tests/e2e/` and are **not**
+run by `tox` or CI. See `browser_tests/e2e/README.md` for the details and `browser_tests/README.md`
+for the conventions.
 
 ### 4.1 Start a Tutor dev stack with this repo mounted
 
@@ -108,14 +109,14 @@ tutor dev do createuser e2e_learner e2e_learner@example.com
 
 Each command asks for a password. Use the same ones in `.env` in the next step.
 
-### 4.3 Configure `e2e/.env`
+### 4.3 Configure `browser_tests/e2e/.env`
 
 ```sh
-cp e2e/.env.example e2e/.env
+cp browser_tests/e2e/.env.example browser_tests/e2e/.env
 ```
 
 Fill in `STAFF_PASSWORD` and `LEARNER_PASSWORD`. Change the URLs if your stack doesn't use the
-Tutor defaults. `e2e/.env` is git-ignored, so each machine or environment keeps its own copy.
+Tutor defaults. The `.env` file is git-ignored, so each machine or environment keeps its own copy.
 Real environment variables take precedence over the file.
 
 | Variable | Purpose |
@@ -138,10 +139,10 @@ uv run playwright install chromium
 From the repository root:
 
 ```sh
-uv run pytest e2e/python/tests/tutor                       # headless
-uv run pytest e2e/python/tests/tutor --headed              # watch the browser
-uv run pytest e2e/python/tests/tutor --headed --slowmo 500
-PWDEBUG=1 uv run pytest e2e/python/tests/tutor             # step through with the Playwright Inspector
+uv run --group e2e pytest browser_tests/e2e/python                       # headless
+uv run --group e2e pytest browser_tests/e2e/python --headed              # watch the browser
+uv run --group e2e pytest browser_tests/e2e/python --headed --slowmo 500
+PWDEBUG=1 uv run --group e2e pytest browser_tests/e2e/python             # Playwright Inspector
 ```
 
 On the first run, the tests set up the course:
@@ -171,7 +172,7 @@ The trace has a screenshot, DOM snapshot, console log and network log for every 
 
 | Symptom | Cause / fix |
 |---|---|
-| `Missing required setting ...` | `e2e/.env` is missing or a value is empty. See 4.3. |
+| `Missing required setting ...` | `browser_tests/e2e/.env` is missing or a value is empty. See 4.3. |
 | `Login as ... failed: HTTP 400` | Wrong username or password, or the user doesn't exist. See 4.2. |
 | A Studio or LMS page stays blank and the test times out | MFE dev servers are slow on the first load. Retry, or raise `E2E_TIMEOUT_MS`. |
 | A click fails with "`#djDebug` ... intercepts pointer events" | The Django Debug Toolbar covers the control. `conftest.py` hides it; keep that init script. |

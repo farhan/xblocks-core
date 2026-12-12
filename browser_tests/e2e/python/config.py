@@ -1,8 +1,8 @@
 """
 Settings for the e2e tests, read from environment variables.
 
-Values come from ``e2e/.env`` (git-ignored) when present; real environment
-variables take precedence. See ``e2e/.env.example`` for the full list.
+Values come from ``browser_tests/e2e/.env`` (git-ignored) when present; real environment
+variables take precedence. See ``browser_tests/e2e/.env.example`` for the full list.
 """
 
 import os
@@ -18,7 +18,10 @@ AUTH_DIR = Path(__file__).resolve().parent / ".auth"
 def _required(name: str) -> str:
     value = os.environ.get(name, "").strip()
     if not value:
-        raise RuntimeError(f"Missing required setting {name}. Copy e2e/.env.example to e2e/.env and fill it in.")
+        raise RuntimeError(
+            f"Missing required setting {name}. "
+            "Copy browser_tests/e2e/.env.example to browser_tests/e2e/.env and fill it in."
+        )
     return value
 
 

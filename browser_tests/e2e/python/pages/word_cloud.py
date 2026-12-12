@@ -1,8 +1,11 @@
 """
 The Word Cloud block's own markup (``templates/word_cloud.html``).
 
-Used for the Studio preview, the LMS learner view and the workbench, which all
-render the same ``student_view`` (the first two inside iframes).
+Used for the Studio preview and the LMS learner view, which render the same
+``student_view`` inside different iframes.
+
+A copy of this file lives in the workbench suite, so each suite stands alone.
+Keep the two in sync when the block's markup changes.
 """
 
 import re

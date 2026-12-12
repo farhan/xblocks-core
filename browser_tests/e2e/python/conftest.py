@@ -1,9 +1,11 @@
 """
-Fixtures for tests against a real Open edX stack (e.g. tutor dev).
+Fixtures for the e2e suite: tests against a real Open edX stack (e.g. tutor dev).
 
 - Each role (staff, learner) logs in once per session through the API; the
   cookies are saved as Playwright storage state and reused by every test.
-- The course from ``e2e/.env`` is created and prepared once per session.
+- The course from ``browser_tests/e2e/.env`` is created and prepared once per session.
+- Tests get pages from pytest-playwright's ``new_context``, so ``--tracing``,
+  ``--video`` and ``--screenshot`` apply to them.
 """
 
 import pytest
@@ -21,6 +23,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.head.appendChild(style);
 });
 """
+
+
+@pytest.fixture(scope="session")
+def browser_context_args(browser_context_args):
+    return {**browser_context_args, "viewport": {"width": 1400, "height": 1000}}
 
 
 @pytest.fixture(scope="session")

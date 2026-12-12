@@ -3423,7 +3423,6 @@ e2e = [
     { name = "pytest" },
     { name = "pytest-playwright" },
     { name = "python-dotenv" },
-    { name = "xblock-sdk" },
 ]
 quality = [
     { name = "ddt" },
@@ -3449,6 +3448,12 @@ test-base = [
     { name = "pytest-cov" },
     { name = "pytest-django" },
     { name = "six" },
+]
+workbench = [
+    { name = "playwright" },
+    { name = "pytest" },
+    { name = "pytest-playwright" },
+    { name = "xblock-sdk" },
 ]
 
 [package.metadata]
@@ -3526,7 +3531,6 @@ e2e = [
     { name = "pytest" },
     { name = "pytest-playwright" },
     { name = "python-dotenv" },
-    { name = "xblock-sdk", specifier = ">=0.15" },
 ]
 quality = [
     { name = "ddt" },
@@ -3552,4 +3556,10 @@ test-base = [
     { name = "pytest-cov" },
     { name = "pytest-django" },
     { name = "six" },
+]
+workbench = [
+    { name = "playwright" },
+    { name = "pytest" },
+    { name = "pytest-playwright" },
+    { name = "xblock-sdk", specifier = ">=0.15" },
 ]

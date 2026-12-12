@@ -1,9 +1,11 @@
 """
-Fixtures for tests against the xblock-sdk workbench.
+Fixtures for the workbench suite: tests against the xblock-sdk workbench.
 
 The workbench runs as a separate Django server (``workbench_app.settings``)
 with a fresh sqlite database per test session. It needs no Open edX stack and
-no ``.env``, so these tests can run in CI.
+no ``.env``, so these tests can run in CI. Tests get pages from
+pytest-playwright's ``new_context``, so ``--tracing``, ``--video`` and
+``--screenshot`` apply to them.
 """
 
 import json
@@ -18,7 +20,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page
 
-E2E_PYTHON_DIR = Path(__file__).resolve().parents[2]
+SUITE_DIR = Path(__file__).resolve().parent
 
 # Word Cloud lays words out with Math.random (d3-cloud) and can drop words that
 # don't fit. A seeded generator makes the layout the same on every run.
@@ -56,6 +58,11 @@ def _wait_until_up(url: str, process: subprocess.Popen, log_file: Path, timeout:
 
 
 @pytest.fixture(scope="session")
+def browser_context_args(browser_context_args):
+    return {**browser_context_args, "viewport": {"width": 1400, "height": 1000}}
+
+
+@pytest.fixture(scope="session")
 def workbench_url(tmp_path_factory) -> str:
     """Start the workbench server for the session and return its base URL."""
     # Run outside the repo root: stale *.egg-info there can register duplicate
@@ -66,7 +73,7 @@ def workbench_url(tmp_path_factory) -> str:
     env = {
         **os.environ,
         "DJANGO_SETTINGS_MODULE": "workbench_app.settings",
-        "PYTHONPATH": os.pathsep.join(filter(None, [str(E2E_PYTHON_DIR), os.environ.get("PYTHONPATH")])),
+        "PYTHONPATH": os.pathsep.join(filter(None, [str(SUITE_DIR), os.environ.get("PYTHONPATH")])),
         "WORKBENCH_DATABASES": json.dumps(
             {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": str(workdir / "workbench.db")}}
         ),
