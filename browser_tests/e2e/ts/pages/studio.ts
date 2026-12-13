@@ -33,13 +33,33 @@ export class StudioUnitPage {
     await dialog.getByRole('button', { name: 'Select' }).click();
     const response = await created;
     await expect(dialog).toBeHidden();
-    return (await response.json()).locator;
+    const usageKey: string = (await response.json()).locator;
+    await this.reloadPreview(usageKey);
+    return usageKey;
+  }
+
+  /** The rendered view of one block in the preview. */
+  block(usageKey: string): Locator {
+    return this.preview.locator(`.xblock[data-usage-id="${usageKey}"]`);
+  }
+
+  /**
+   * Reload the page, so the preview shows the saved block exactly once.
+   *
+   * After an add or a save, Studio re-renders the block in place. That can race
+   * with its own preview refresh and leave two copies of the block on the page
+   * until the next reload (one block on the server, rendered twice).
+   */
+  async reloadPreview(usageKey: string): Promise<void> {
+    await this.page.reload();
+    await expect(this.page.getByRole('button', { name: 'Add Component: Advanced' })).toBeVisible();
+    await expect(this.block(usageKey)).toHaveCount(1);
   }
 
   async edit(usageKey: string): Promise<XBlockEditor> {
     // The edit button is icon-only (no accessible name), so match it by its usage key.
     await this.preview.locator(`button.edit-button[data-usage-id="${usageKey}"]`).click();
-    const editor = new XBlockEditor(this.page);
+    const editor = new XBlockEditor(this, usageKey);
     await editor.waitUntilOpen();
     return editor;
   }
@@ -59,8 +79,14 @@ export class XBlockEditor {
   static readonly IFRAME = 'iframe[src*="/action/edit"]';
   readonly dialog: Locator;
 
-  constructor(readonly page: Page) {
-    this.dialog = page.frameLocator(XBlockEditor.IFRAME).getByRole('dialog', { name: /^Editing:/ });
+  readonly page: Page;
+
+  constructor(
+    readonly unit: StudioUnitPage,
+    readonly usageKey: string,
+  ) {
+    this.page = unit.page;
+    this.dialog = this.page.frameLocator(XBlockEditor.IFRAME).getByRole('dialog', { name: /^Editing:/ });
   }
 
   async waitUntilOpen(): Promise<void> {
@@ -79,5 +105,6 @@ export class XBlockEditor {
     const response = await saved;
     expect(response.ok(), `Saving settings failed: HTTP ${response.status()}`).toBeTruthy();
     await expect(this.page.locator(XBlockEditor.IFRAME)).toHaveCount(0);
+    await this.unit.reloadPreview(this.usageKey);
   }
 }
