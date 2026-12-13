@@ -126,6 +126,7 @@ stats.json
 
 # Browser tests (browser_tests/)
 browser_tests/e2e/.env
+browser_tests/e2e/python/.auth/
 browser_tests/e2e/ts/.auth/
 browser_tests/e2e/ts/node_modules/
 browser_tests/e2e/ts/playwright-report/

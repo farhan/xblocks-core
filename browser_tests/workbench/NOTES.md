@@ -18,7 +18,7 @@ calls its handlers. It has no Studio, LMS or MFEs. That makes it:
 - **Able to test multiple learners.** `?student=<id>` switches learners, so shared state (like Word Cloud's
   combined word counts) can be tested without real users.
 
-Keep the e2e suite (TypeScript, `browser_tests/e2e/ts/`) for what needs the real platform: adding a block in Studio, publishing, and
+Keep the e2e suite (`browser_tests/e2e/`) for what needs the real platform: adding a block in Studio, publishing, and
 the LMS/MFE iframes.
 
 ## How the suite works
@@ -33,7 +33,7 @@ browser_tests/workbench/python/
     scenarios.py   # BLOCKS (tag -> class) and SCENARIOS (key -> OLX)
   pages/
     workbench.py   # WorkbenchScenario: open a scenario as a learner, find one block, CSRF helper
-    word_cloud.py  # WordCloud: the block's own markup (the e2e suite has a TypeScript version)
+    word_cloud.py  # WordCloud: the block's own markup (the e2e suite has its own copies)
   tests/
     test_word_cloud.py
 ```
@@ -76,7 +76,7 @@ once its upstream fix is released.
 | W5 | Run the server in a temp folder that has a `var/` directory | `conftest.py` | S5 (the temp folder still helps with L1) |
 | W6 | Seed `Math.random` in the page | `conftest.py` | Never; it's a test technique, not a bug fix |
 | W7 | Strict xfail `test_block_works_under_any_tag` | `tests/test_word_cloud.py` | X1 |
-| W8 | `pytest.ini` filters pytest-playwright's `PytestRemovedIn10Warning` | `pytest.ini` | pytest-playwright fixes its `base_url` fixture |
+| W8 | `pytest.ini` filters pytest-playwright's `PytestRemovedIn10Warning` | `pytest.ini` (workbench and Python e2e) | pytest-playwright fixes its `base_url` fixture |
 
 ## Changes needed in other repositories
 

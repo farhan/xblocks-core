@@ -5,7 +5,8 @@ independent suites, each with its own README, fixtures, page objects and depende
 
 - [`workbench/`](workbench/README.md) (Python): runs blocks in the xblock-sdk workbench, with no
   Open edX stack.
-- [`e2e/`](e2e/README.md) (TypeScript): runs against a real Open edX stack (e.g. `tutor dev`).
+- [`e2e/`](e2e/README.md) (TypeScript and Python): runs against a real Open edX stack (e.g. `tutor dev`).
+  Both languages have the same tests, so they can be compared before picking one.
 
 ## Which test to write
 
@@ -17,7 +18,7 @@ fragile, so keep them for what only they can check.
 | Python unit tests | Block logic, handlers, fields, OLX, rendering of `student_view` | Many | `src/<block>/tests/` | Yes |
 | JS tests | Block JavaScript in a browser, with AJAX mocked | Medium | `src/<block>/assets/` (Karma) or `src/<block>/js_tests/` (Vitest) | Yes |
 | **Workbench** (Python) | The real `student_view`, JS and handlers together; several learners; `studio_view` | Medium | `browser_tests/workbench/` | Not yet (can run anywhere) |
-| **E2E** (TypeScript) | Studio add/edit/publish, the LMS learner flow, platform integration | Few | `browser_tests/e2e/` | No (needs Tutor) |
+| **E2E** (TypeScript and Python) | Studio add/edit/publish, the LMS learner flow, platform integration | Few | `browser_tests/e2e/` | No (needs Tutor) |
 
 For example, for the Word Cloud block:
 
@@ -41,6 +42,7 @@ The other layers, for reference (details in [`docs/testing.rst`](../docs/testing
   it tests Python XBlocks.
 - **E2E** tests the platform the way a user does: MFEs, iframes and login. It needs nothing from
   Python, and TypeScript is Playwright's most complete runner (UI mode, HTML report, setup projects).
+  For now it has the same tests in both languages, `e2e/ts/` and `e2e/python/`, to compare them.
 
 Neither suite runs in `tox` or the repo's JS CI job.
 

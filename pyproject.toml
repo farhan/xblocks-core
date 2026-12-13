@@ -114,8 +114,16 @@ ci = [
     "tox",
     "tox-uv",
 ]
-# Browser tests against the xblock-sdk workbench, under browser_tests/workbench/
-# (not run by tox). The e2e suite is TypeScript, see browser_tests/e2e/ts/.
+# Browser tests under browser_tests/ (not run by tox). See browser_tests/README.md.
+# Playwright against a real Open edX stack (e.g. tutor dev). The same tests also
+# exist in TypeScript (browser_tests/e2e/ts/), to compare the two.
+e2e = [
+    "playwright",
+    "pytest",
+    "pytest-playwright",
+    "python-dotenv",
+]
+# Playwright against the xblock-sdk workbench.
 workbench = [
     "playwright",
     "pytest",

@@ -27,7 +27,7 @@ python/
     settings.py      #   workbench.settings + this app
   pages/
     workbench.py     # WorkbenchScenario: open a scenario as a learner, find one block
-    word_cloud.py    # the Word Cloud block's markup (the e2e suite has a TypeScript version)
+    word_cloud.py    # the Word Cloud block's markup (the e2e suite has its own copies)
   tests/
     test_word_cloud.py
 ```

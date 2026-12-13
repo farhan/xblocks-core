@@ -3,8 +3,9 @@ The Word Cloud block's own markup (``templates/word_cloud.html``).
 
 Used for the block as the workbench renders it (directly in the page).
 
-The e2e suite has its own (TypeScript) version, browser_tests/e2e/ts/pages/wordCloud.ts,
-so each suite stands alone. Keep the two in sync when the block's markup changes.
+The e2e suite has its own versions (browser_tests/e2e/ts/pages/wordCloud.ts and
+browser_tests/e2e/python/pages/word_cloud.py), so each suite stands alone.
+Keep them in sync when the block's markup changes.
 """
 
 import re

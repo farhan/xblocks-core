@@ -4,8 +4,8 @@
  * Used for the Studio preview and the LMS learner view, which render the same
  * `student_view` inside different iframes.
  *
- * The workbench suite has its own (Python) version of this page object, so each
- * suite stands alone. Keep the two in sync when the block's markup changes.
+ * Python copies live in the workbench suite and in `browser_tests/e2e/python/pages/word_cloud.py`,
+ * so each suite stands alone. Keep them in sync when the block's markup changes.
  */
 import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
 

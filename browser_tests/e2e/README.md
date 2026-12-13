@@ -1,9 +1,20 @@
 # End-to-end browser tests
 
-[Playwright](https://playwright.dev/docs/intro) (TypeScript) tests against a real Open edX stack,
+[Playwright](https://playwright.dev/docs/intro) tests against a real Open edX stack,
 such as `tutor dev`. They cover only what needs the real platform: adding a block in Studio, editing
 it, publishing it, and a learner using it in the LMS. Keep this suite small, and put everything else
 in the [workbench suite](../workbench/README.md). Shared conventions are in [../README.md](../README.md).
+
+The same tests exist in two languages, so they can be compared before picking one:
+
+| | TypeScript | Python |
+|---|---|---|
+| Folder | `ts/` | `python/` |
+| Runner | [`@playwright/test`](https://playwright.dev/docs/intro) | [pytest-playwright](https://playwright.dev/python/docs/test-runners) |
+| Dependencies | `ts/package.json` | `e2e` group in the root `pyproject.toml` |
+
+Steps 1–3 are shared. Keep the two in sync: a change to a test, page object or setup step goes in
+both.
 
 `ts/` has its own `package.json` and is **not** part of the repo's npm workspaces. The root
 `npm run test-ci` (the repo's JS CI job) would otherwise try to run it without Tutor.
@@ -59,7 +70,7 @@ environment variables take precedence over it.
 
 ## 4. Install
 
-Requires Node 20+.
+TypeScript (Node 20+):
 
 ```sh
 cd browser_tests/e2e/ts
@@ -67,7 +78,16 @@ npm ci
 npm run setup-tests       # downloads Chromium
 ```
 
+Python, from the repository root:
+
+```sh
+uv sync --group e2e
+uv run --group e2e playwright install chromium
+```
+
 ## 5. Run
+
+### TypeScript
 
 From `browser_tests/e2e/ts/`:
 
@@ -80,8 +100,23 @@ npm run report                    # HTML report of the last run
 npx playwright show-trace test-results/<test>/trace.zip   # trace of a failed test
 ```
 
-A `setup` project (`tests/auth.setup.ts`) runs first. It logs each role in once, saves the cookies
-to `ts/.auth/` for the tests to reuse, and makes sure the course is ready:
+### Python
+
+From the repository root:
+
+```sh
+uv run --group e2e pytest browser_tests/e2e/python                       # headless
+uv run --group e2e pytest browser_tests/e2e/python --headed              # watch the browser
+uv run --group e2e pytest browser_tests/e2e/python --headed --slowmo 500
+PWDEBUG=1 uv run --group e2e pytest browser_tests/e2e/python             # Playwright Inspector
+uv run playwright show-trace test-results/<test>/trace.zip               # trace of a failed test
+```
+
+### What runs first
+
+Before the tests, each role logs in once and saves its cookies for the tests to reuse (TypeScript:
+the `setup` project, `tests/auth.setup.ts`, into `ts/.auth/`; Python: session fixtures in
+`conftest.py`, into `python/.auth/`). Setup also makes sure the course is ready:
 
 1. Create the course if it doesn't exist.
 2. Move its start date into the past if needed, so learners can see the content.
@@ -108,6 +143,17 @@ ts/
   tests/
     auth.setup.ts        # log in once per role, prepare the course
     word-cloud.spec.ts
+python/                  # the same tests in Python; run from the repo root
+  pytest.ini             # own config, so the root pytest settings don't apply
+  conftest.py            # log in once per role, prepare the course; staff_page / learner_page / studio_api
+  config.py
+  api/openedx.py
+  pages/
+    studio.py
+    lms.py
+    word_cloud.py
+  tests/
+    test_word_cloud.py
 ```
 
 ## Notes
@@ -116,7 +162,7 @@ ts/
 - **Wait for block JS before clicking.** In the LMS, blocks get `xblock-initialized` once their JS has
   run; clicking earlier does nothing. `LearnerUnitPage.goto` waits for it.
 - **Avoid unnecessary Studio saves in setup.** Saving course settings makes Tutor dev reindex the
-  whole course synchronously, which gets slow as test units accumulate. `ensureCourse` saves only
+  whole course synchronously, which gets slow as test units accumulate. `ensureCourse` / `ensure_course` save only
   when something actually needs changing.
 - Tutor dev's Django Debug Toolbar covers controls in those iframes. Every context hides it with an init script.
 - Studio's per-component Edit button has no accessible name, so `StudioUnitPage.edit` matches it with CSS.
@@ -128,7 +174,7 @@ ts/
 | `Missing required setting ...` | `browser_tests/e2e/.env` is missing or a value is empty. See step 3. |
 | `Login as ... failed: HTTP 400` | Wrong username or password, or the user doesn't exist. See step 2. |
 | A Studio or LMS page stays blank and the test times out | MFE dev servers are slow on the first load. Retry, or raise `E2E_TIMEOUT_MS`. |
-| A click fails with "`#djDebug` ... intercepts pointer events" | The Django Debug Toolbar covers the control. Keep the init script that hides it (`config.ts`). |
+| A click fails with "`#djDebug` ... intercepts pointer events" | The Django Debug Toolbar covers the control. Keep the init script that hides it (`ts/config.ts`, `python/conftest.py`). |
 | The learner sees "course has not started" | The course start date is in the future. Setup fixes this; check that the staff user is global staff. |
 | The learner clicks Save but nothing is sent | The block's JS hadn't run yet. Wait for `xblock-initialized` (`LearnerUnitPage.goto` does). |
 | Setup times out on `POST /settings/details` | Saving course settings reindexes the whole course, which gets slow as test units pile up. Setup saves only when needed; for a fresh start, point `.env` at a new course (`COURSE_RUN`). |
