@@ -11,8 +11,8 @@ and more fragile, so keep them for what only they can check.
 |---|---|---|---|---|
 | Python unit tests | Block logic, handlers, fields, OLX, rendering of `student_view` | Many | `src/<block>/tests/` | Yes |
 | JS tests | Block JavaScript in a real browser (DOM, events, AJAX calls mocked) | Medium | `src/<block>/assets/` (Karma) or `src/<block>/js_tests/` (Vitest) | Yes |
-| Workbench (Playwright + xblock-sdk) | The real `student_view`, JS and handlers together; several learners; `studio_view` | Medium | `browser_tests/workbench/` | Not yet (can run anywhere) |
-| E2E on a real stack (Playwright + Tutor) | Studio add/edit/publish, LMS learner flow, platform integration | Few | `browser_tests/e2e/` | No (local) |
+| Workbench (Playwright for Python + xblock-sdk) | The real `student_view`, JS and handlers together; several learners; `studio_view` | Medium | `browser_tests/workbench/` | Not yet (can run anywhere) |
+| E2E on a real stack (Playwright for TypeScript + Tutor) | Studio add/edit/publish, LMS learner flow, platform integration | Few | `browser_tests/e2e/` | No (local) |
 
 For example, for the Word Cloud block:
 
@@ -72,10 +72,11 @@ starts from reset block state. Blocks and scenarios are defined in
 to add a block, and `docs/xblocks-sdk-playwright-tests.md` for the workarounds and the changes
 needed in xblock-sdk and other repositories.
 
-## 4. End-to-end tests on Tutor (Playwright, Python)
+## 4. End-to-end tests on Tutor (Playwright, TypeScript)
 
-Browser tests against a real Open edX stack. They live in `browser_tests/e2e/` and are **not**
-run by `tox` or CI. See `browser_tests/e2e/README.md` for the details and `browser_tests/README.md`
+Browser tests against a real Open edX stack, written with
+[`@playwright/test`](https://playwright.dev/docs/intro). They live in `browser_tests/e2e/ts/`, which
+has its own `package.json` outside the npm workspaces, and are **not** run by `tox` or CI. See `browser_tests/e2e/README.md` for the details and `browser_tests/README.md`
 for the conventions.
 
 ### 4.1 Start a Tutor dev stack with this repo mounted
@@ -129,23 +130,28 @@ Real environment variables take precedence over the file.
 
 ### 4.4 Install the dependencies
 
+Requires Node 20+.
+
 ```sh
-uv sync --group e2e
-uv run playwright install chromium
+cd browser_tests/e2e/ts
+npm ci
+npm run setup-tests       # downloads Chromium
 ```
 
 ### 4.5 Run
 
-From the repository root:
+From `browser_tests/e2e/ts/`:
 
 ```sh
-uv run --group e2e pytest browser_tests/e2e/python                       # headless
-uv run --group e2e pytest browser_tests/e2e/python --headed              # watch the browser
-uv run --group e2e pytest browser_tests/e2e/python --headed --slowmo 500
-PWDEBUG=1 uv run --group e2e pytest browser_tests/e2e/python             # Playwright Inspector
+npm test                          # type-check + run headless
+npx playwright test --headed      # watch the browser
+npx playwright test --ui          # UI mode
+npx playwright test --debug       # step through with the Playwright Inspector
+npm run report                    # HTML report of the last run
 ```
 
-On the first run, the tests set up the course:
+A `setup` project runs first. It logs each role in once and saves the cookies for the tests to
+reuse, and when needed it sets up the course:
 
 1. Create the course if it doesn't exist.
 2. Move its start date into the past, so learners can see the content.
@@ -160,7 +166,7 @@ suite can be rerun any number of times.
 Traces of failed tests are saved under `test-results/`:
 
 ```sh
-uv run playwright show-trace test-results/<test-name>/trace-1.zip
+npx playwright show-trace test-results/<test-name>/trace.zip
 ```
 
 `test-results/` is cleared at the start of every run. To keep the trace of an intermittent failure,
@@ -178,9 +184,9 @@ The trace has a screenshot, DOM snapshot, console log and network log for every 
 | A click fails with "`#djDebug` ... intercepts pointer events" | The Django Debug Toolbar covers the control. `conftest.py` hides it; keep that init script. |
 | The learner sees "course has not started" | The course start date is in the future. The setup fixture fixes this; check that the staff user is global staff. |
 | The learner clicks Save but nothing is sent | The block's JS hadn't run yet. Wait for `xblock-initialized` (`LearnerUnitPage.goto` does). |
+| Setup times out on `POST /settings/details` | Saving course settings makes Tutor dev reindex the whole course, which gets slow as test units pile up. Setup saves only when needed; for a fresh start, point `.env` at a new course (`COURSE_RUN`). |
 | Code changes don't show up | Check that the repo is mounted (4.1) and the LMS/CMS dev servers reloaded: `tutor dev restart lms cms`. |
 
 ## Planned
 
-- The same E2E test written in TypeScript (`@playwright/test`).
 - A CI job for the workbench suite.

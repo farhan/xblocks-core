@@ -19,7 +19,7 @@ calls its handlers. It has no Studio, LMS or MFEs. That makes it:
 - **Able to test multiple learners.** `?student=<id>` switches learners, so shared state (like Word Cloud's
   combined word counts) can be tested without real users.
 
-Keep the Tutor suite for what needs the real platform: adding a block in Studio, publishing, and
+Keep the e2e suite (TypeScript, `browser_tests/e2e/ts/`) for what needs the real platform: adding a block in Studio, publishing, and
 the LMS/MFE iframes.
 
 ## How the suite works
@@ -34,7 +34,7 @@ browser_tests/workbench/python/
     scenarios.py   # BLOCKS (tag -> class) and SCENARIOS (key -> OLX)
   pages/
     workbench.py   # WorkbenchScenario: open a scenario as a learner, find one block, CSRF helper
-    word_cloud.py  # WordCloud: the block's own markup (a copy also lives in the e2e suite)
+    word_cloud.py  # WordCloud: the block's own markup (the e2e suite has a TypeScript version)
   tests/
     test_word_cloud.py
 ```
@@ -76,7 +76,7 @@ once its upstream fix is released.
 | W5 | Run the server in a temp folder that has a `var/` directory | `conftest.py` | S5 (the temp folder still helps with L1) |
 | W6 | Seed `Math.random` in the page | `conftest.py` | Never; it's a test technique, not a bug fix |
 | W7 | Strict xfail `test_block_works_under_any_tag` | `tests/test_word_cloud.py` | X1 |
-| W8 | `pytest.ini` filters pytest-playwright's `PytestRemovedIn10Warning` | `pytest.ini` (both suites) | pytest-playwright fixes its `base_url` fixture |
+| W8 | `pytest.ini` filters pytest-playwright's `PytestRemovedIn10Warning` | `pytest.ini` | pytest-playwright fixes its `base_url` fixture |
 
 ## Changes needed in other repositories
 
@@ -184,7 +184,7 @@ Fix: use `function () { ... }` callbacks, or the `(d, i)` arguments d3 passes in
 
 Add a workbench test once fixed: every `.word_cloud svg [id]` must be unique.
 
-### openedx/openedx-platform / frontend-app-authoring (affects the Tutor suite)
+### openedx/openedx-platform / frontend-app-authoring (affects the e2e suite)
 
 **P1. Studio's per-component "Edit" button has no accessible name.**
 In the unit page iframe, the button is `<button class="btn-default edit-button action-button" data-usage-id="...">`
@@ -193,7 +193,7 @@ with an icon only. Screen readers announce it as "button", and tests have to use
 Fix: add `aria-label="Edit"` (translated).
 
 **P2. Tutor dev's Django Debug Toolbar covers controls inside Studio/LMS iframes.**
-This isn't a product bug. The Tutor conftest hides `#djDebug` with an init script.
+This isn't a product bug. The e2e suite hides `#djDebug` with an init script.
 
 ### Local environment (not a code change)
 
@@ -223,6 +223,5 @@ Fix: delete the folder (it's git-ignored build output).
 ## Next steps
 
 - CI job for the workbench suite (no Tutor needed).
-- Port the Tutor test to TypeScript (`@playwright/test`) and compare.
 - After X1 and X4 are fixed: remove the xfail marker, and add the unique-id test.
 - Apply the same pattern to other blocks (poll_question once X2 is fixed, html, annotatable).

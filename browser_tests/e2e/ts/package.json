@@ -1,0 +1,17 @@
+{
+  "name": "xblocks-core-e2e-browser-tests",
+  "private": true,
+  "description": "Playwright (TypeScript) tests against a real Open edX stack. Not an npm workspace: run from this folder.",
+  "scripts": {
+    "setup-tests": "playwright install chromium",
+    "check": "tsc --noEmit",
+    "test": "npm run check && playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "20.19.43",
+    "dotenv": "18.0.10",
+    "typescript": "6.0.3"
+  }
+}
