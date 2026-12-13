@@ -1,58 +1,48 @@
 # Browser tests
 
 [Playwright](https://playwright.dev/) tests that drive XBlocks in a real browser. There are two
-independent suites, each with its own README, fixtures, page objects and dependencies.
+independent suites, each with its own README, fixtures, page objects and dependencies:
 
-| Suite | Language | Runs against | Needs | Covers |
+- [`workbench/`](workbench/README.md) (Python): runs blocks in the xblock-sdk workbench, with no
+  Open edX stack.
+- [`e2e/`](e2e/README.md) (TypeScript): runs against a real Open edX stack (e.g. `tutor dev`).
+
+## Which test to write
+
+Write each test at the **lowest layer that can catch the bug**. Higher layers are slower and more
+fragile, so keep them for what only they can check.
+
+| Layer | What it covers | How many | Where | Runs in CI |
 |---|---|---|---|---|
-| [`workbench/`](workbench/README.md) | Python | xblock-sdk workbench, started by the tests | nothing extra | `student_view` + JS + handlers, several learners, several blocks on a page, `studio_view` |
-| [`e2e/`](e2e/README.md) | TypeScript | A real Open edX stack (e.g. `tutor dev`) | the stack + `e2e/.env` | Studio add/edit/publish, the LMS learner flow |
+| Python unit tests | Block logic, handlers, fields, OLX, rendering of `student_view` | Many | `src/<block>/tests/` | Yes |
+| JS tests | Block JavaScript in a browser, with AJAX mocked | Medium | `src/<block>/assets/` (Karma) or `src/<block>/js_tests/` (Vitest) | Yes |
+| **Workbench** (Python) | The real `student_view`, JS and handlers together; several learners; `studio_view` | Medium | `browser_tests/workbench/` | Not yet (can run anywhere) |
+| **E2E** (TypeScript) | Studio add/edit/publish, the LMS learner flow, platform integration | Few | `browser_tests/e2e/` | No (needs Tutor) |
 
-Each suite uses the language that fits it:
+For example, for the Word Cloud block:
+
+- Word cleanup (`good_word`), top-word selection and percentage rounding belong in **unit tests**.
+- Rendering details of `word_cloud.js` with mocked AJAX belong in **JS tests**.
+- "Submitted words show up in the list and the cloud", "two learners' words are combined" and
+  "two blocks on one page don't interfere" belong in **workbench** tests.
+- "An author adds the block in Studio, publishes it, and a learner submits words in the LMS"
+  belongs in **e2e**.
+
+The other layers, for reference (details in [`docs/testing.rst`](../docs/testing.rst)):
+
+- **Unit tests:** `uv run pytest src/xblock_word_cloud` (one block), or `make test` for every supported Django version.
+- **JS tests:** `npm ci && npm run setup-tests && npm test` from the repo root. New blocks should use
+  Vitest browser mode, as in `src/xblock_pdf/js_tests`. Karma (the other `assets/` folders) is the
+  legacy setup carried over from edx-platform.
+
+## Why two languages
+
 - **Workbench** is tied to the Python side: it starts a Django server, its scenarios are Python, and
   it tests Python XBlocks.
 - **E2E** tests the platform the way a user does: MFEs, iframes and login. It needs nothing from
   Python, and TypeScript is Playwright's most complete runner (UI mode, HTML report, setup projects).
 
-## Which suite?
-
-Write each test in the lowest layer that can catch the bug:
-
-1. **Unit tests** (`src/<block>/tests/`): block logic, handlers, fields, OLX.
-2. **Workbench:** anything about the block itself in a browser.
-3. **E2E:** only what needs the real platform (Studio, publishing, LMS/MFE iframes).
-
 Neither suite runs in `tox` or the repo's JS CI job.
-
-## Layout
-
-```
-browser_tests/
-  workbench/
-    python/        # pytest + Playwright for Python
-  e2e/
-    .env.example   # per-machine settings (copy to .env, git-ignored)
-    ts/            # @playwright/test, its own package.json (not an npm workspace)
-```
-
-## Quick start
-
-```sh
-# Workbench (Python)
-uv sync --group workbench
-uv run playwright install chromium
-uv run --group workbench pytest browser_tests/workbench/python
-
-# E2E (TypeScript): needs Tutor + .env, see e2e/README.md
-cd browser_tests/e2e/ts
-npm ci
-npm run setup-tests
-npm test
-```
-
-See also [`docs/tests-setup.md`](../docs/tests-setup.md) for all test layers, and
-[`docs/xblocks-sdk-playwright-tests.md`](../docs/xblocks-sdk-playwright-tests.md) for the workbench
-workarounds and the upstream changes they're waiting on.
 
 ## Conventions (both suites)
 
@@ -63,5 +53,6 @@ workarounds and the upstream changes they're waiting on.
 - Known bugs get a test marked as expected to fail: `pytest.mark.xfail(strict=True, reason=...)` in
   Python, `test.fail()` in TypeScript. It turns into a failure once the bug is fixed, which reminds
   whoever fixes it to remove the marker.
-- Failed tests keep a trace under `test-results/`. `test-results/` is cleared at the start of each
-  run, so pass `--output <dir>` to keep traces across runs.
+- Failed tests keep a trace under `test-results/`, with a screenshot, DOM snapshot, console log and
+  network log for every step. `test-results/` is cleared at the start of each run, so pass
+  `--output <dir>` to keep the trace of an intermittent failure.

@@ -1,12 +1,11 @@
-# xblock-sdk + Playwright tests: notes
+# Workbench suite: notes
 
 Notes on testing xblocks-core blocks with Playwright against the xblock-sdk workbench. Covers how
 the suite works, what we had to work around, and the **changes needed in other repositories**.
 No other repository has been changed yet. The workarounds live in this repo until those changes
 land.
 
-- Suite: `browser_tests/workbench/`. Run it with `uv run --group workbench pytest browser_tests/workbench/python`.
-- Setup and conventions: `browser_tests/README.md`, `browser_tests/workbench/README.md` and `docs/tests-setup.md`.
+- How to run it and add a block: [README.md](README.md). Conventions shared with the e2e suite: [../README.md](../README.md).
 - Versions when this was written: xblock-sdk 0.15.2, XBlock 5.x, Playwright for Python 1.5x, jQuery 2.2.3 (bundled with the workbench).
 
 ## Why this layer
@@ -64,7 +63,8 @@ browser_tests/workbench/python/
 
 ## Workarounds in this repo
 
-Paths are relative to `browser_tests/workbench/python/` unless stated. Each workaround below exists because of an issue listed in the next section. Remove a workaround
+Paths are relative to `browser_tests/workbench/python/` unless stated. Each workaround below
+exists because of an issue listed in the next section. Remove a workaround
 once its upstream fix is released.
 
 | # | Workaround | Where | Remove when |
