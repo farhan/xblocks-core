@@ -159,7 +159,8 @@
         JavascriptLoader.executeModuleScripts($el);
         Collapsible.setCollapsibles($el);
         if (typeof MathJax !== 'undefined' && MathJax !== null
-            && MathJax.startup && MathJax.startup.promise) {
+            && MathJax.startup && MathJax.startup.promise
+            && typeof MathJax.typesetPromise === 'function') {
             MathJax.startup.promise.then(function() {
                 MathJax.typesetPromise([element]);
             });
