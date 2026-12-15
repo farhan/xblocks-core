@@ -1,6 +1,5 @@
 /*
- * Specs for the HtmlBlock initializer and its script placeholder loader, ported from the
- * built-in HTML block's display JS (removed by openedx/openedx-platform#38748).
+ * Specs for the HtmlBlock initializer and script loader in `html.js`.
  */
 describe('HtmlBlock', function() {
     'use strict';

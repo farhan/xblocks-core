@@ -6,10 +6,6 @@
  *   - xmodule/js/src/html/display.js     (HTMLModule: runs the steps below on render)
  *   - xmodule/js/src/javascript_loader.js (JavascriptLoader.executeModuleScripts)
  *   - xmodule/js/src/collapsible.js       (Collapsible)
- *
- * The full-screen image modal (xmodule/js/src/html/imageModal.js) is not ported: it never
- * ran on the built-in block, because webpack kept `setupFullScreenModal` out of the global
- * scope that display.js checked.
  */
 (function($) {
     'use strict';
