@@ -9,6 +9,7 @@ from unittest import TestCase, mock
 import ddt
 from django.test import override_settings
 from lxml import etree
+from opaque_keys.edx.locator import BlockUsageLocator, CourseLocator
 from xblock.field_data import DictFieldData
 from xblock.fields import NO_CACHE_VALUE, UNIQUE_ID, ScopeIds
 from xblock.runtime import Runtime
@@ -191,7 +192,8 @@ class DiscussionXBlockServiceTests(TestCase):
 
     def setUp(self):
         super().setUp()
-        self.keys = ScopeIds("any_user", "discussion", "def_id", "usage_id")
+        self.usage_key = BlockUsageLocator(CourseLocator("org", "course", "run"), "discussion", "test")
+        self.keys = ScopeIds("any_user", "discussion", "def_id", self.usage_key)
         self.discussion_config = mock.Mock()
         self.discussion_config.is_discussion_visible.return_value = True
         self.discussion_config.is_discussion_enabled = mock.Mock(return_value=True)
@@ -229,6 +231,19 @@ class DiscussionXBlockServiceTests(TestCase):
         self.discussion_config.is_discussion_enabled.assert_called_once_with()
         assert render.called is enabled
         assert ("inline discussion" in fragment.content) is enabled
+
+    def test_service_receives_course_key(self):
+        """
+        The service gets the block's course key, not ``None`` or the usage key.
+        """
+        course_key = self.usage_key.context_key
+
+        self._student_view()
+
+        self.discussion_config.is_discussion_visible.assert_called_once_with(course_key)
+        for call in self.discussion_config.has_permission.call_args_list:
+            assert call.args[2] == course_key
+        assert self.discussion_config.has_permission.call_count == 3
 
     def test_without_discussion_config_service(self):
         """
