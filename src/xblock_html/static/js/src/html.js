@@ -155,10 +155,12 @@
         JavascriptLoader.executeModuleScripts($el);
         Collapsible.setCollapsibles($el);
         if (typeof MathJax !== 'undefined' && MathJax !== null
-            && MathJax.startup && MathJax.startup.promise
-            && typeof MathJax.typesetPromise === 'function') {
+            && MathJax.startup && MathJax.startup.promise) {
+            // typesetPromise is only defined once startup has finished.
             MathJax.startup.promise.then(function() {
-                MathJax.typesetPromise([element]);
+                if (typeof MathJax.typesetPromise === 'function') {
+                    MathJax.typesetPromise([element]);
+                }
             });
         }
     }

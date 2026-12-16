@@ -48,6 +48,24 @@ describe('HtmlBlock', function() {
             });
         });
 
+        it('typesets MathJax when typesetPromise appears only after startup', function(done) {
+            var element = $('#block')[0];
+            var typesetPromise = jasmine.createSpy('typesetPromise');
+            var resolveStartup;
+            window.MathJax = {
+                startup: {promise: new Promise(function(resolve) { resolveStartup = resolve; })}
+            };
+
+            HtmlBlock({}, element);
+            window.MathJax.typesetPromise = typesetPromise;
+            resolveStartup();
+
+            window.MathJax.startup.promise.then(function() {
+                expect(typesetPromise).toHaveBeenCalledWith([element]);
+                done();
+            });
+        });
+
         it('loads script placeholders inside its element', function(done) {
             $('#block').append('<div class="script_placeholder" data-src="' + SCRIPT_URL + '"></div>');
 
