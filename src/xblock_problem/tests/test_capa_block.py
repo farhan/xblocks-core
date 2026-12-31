@@ -17,7 +17,10 @@ import ddt
 import pytest
 import webob
 from codejail.safe_exec import SafeExecException
-from django.test import override_settings
+from crum import set_current_request
+from django.conf import settings
+from django.middleware.csrf import CsrfViewMiddleware
+from django.test import RequestFactory, override_settings
 from django.utils.encoding import smart_str
 from lxml import etree
 from opaque_keys.edx.locator import BlockUsageLocator, CourseLocator
@@ -1741,10 +1744,10 @@ class ProblemBlockTest(unittest.TestCase):
 
     def test_rescore_problem_with_grading_method_enable(self):
         """
-        Test the rescore method with grading method enabled.
+        Test the rescore method with a grading method that uses every attempt.
         In this case, the rescore method should call `get_rescore_with_grading_method` method.
         """
-        block = CapaFactory.create(attempts=0, done=True)
+        block = CapaFactory.create(attempts=0, done=True, grading_method="highest_score")
 
         with patch.object(
             ProblemBlock, "get_rescore_with_grading_method", wraps=block.get_rescore_with_grading_method
@@ -1899,6 +1902,200 @@ class ProblemBlockTest(unittest.TestCase):
             with pytest.raises(NotImplementedError):
                 block.rescore(only_if_higher=False)
 
+    def _submit(self, block, answer):
+        """Submit `answer` to a problem created by CapaFactory."""
+        return block.submit_problem({CapaFactory.input_key(): answer})
+
+    def _rescored_grade(self, block):
+        """Rescore the problem and return the earned points of the published grade."""
+        with patch.object(block.runtime, "publish") as publish:
+            block.rescore(only_if_higher=False)
+        return next(call.args[2]["value"] for call in publish.call_args_list if call.args[1] == "grade")
+
+    def _create_with_stored_state(self, grading_method, answers, attempts):
+        """
+        Create a done problem whose learner last answered `answers[-1]`, stored as incorrect.
+
+        With no attempts, the history is empty.
+        """
+        block = CapaFactory.create(
+            grading_method=grading_method, override_get_score=False, done=True, attempts=attempts
+        )
+        answer_key = CapaFactory.answer_key()
+        stored_map = CorrectMap(answer_id=answer_key, correctness="incorrect", npoints=0).get_dict()
+        block.student_answers = {answer_key: answers[-1]}
+        block.correct_map = stored_map
+        if attempts:
+            block.student_answers_history = [{answer_key: answer} for answer in answers]
+            block.correct_map_history = [stored_map]
+            block.score_history = [Score(raw_earned=0, raw_possible=1)]
+        block.lcp = block.new_lcp(block.get_state_for_lcp())
+        return block
+
+    @ddt.data(
+        ("last_score", ("1.23", "3.14"), 1),
+        ("first_score", ("1.23", "3.14"), 0),
+        ("highest_score", ("1.23", "3.14"), 1),
+        ("average_score", ("1.23", "3.14"), 0.5),
+        ("last_score", ("3.14", "1.23"), 0),
+        ("first_score", ("3.14", "1.23"), 1),
+        ("highest_score", ("3.14", "1.23"), 1),
+        ("average_score", ("3.14", "1.23"), 0.5),
+    )
+    @ddt.unpack
+    def test_rescore_after_reset(self, grading_method, answers, expected):
+        """
+        Rescoring an unchanged problem keeps the grade when the learner selected Reset between
+        attempts, however many times it is rescored.
+        """
+        block = CapaFactory.create(attempts=0, grading_method=grading_method, override_get_score=False)
+        self._submit(block, answers[0])
+        block.reset_problem({})
+        self._submit(block, answers[1])
+        assert block.score.raw_earned == expected
+
+        assert self._rescored_grade(block) == expected
+        assert self._rescored_grade(block) == expected
+
+    @ddt.data(
+        ("last_score", 1),
+        ("first_score", 0),
+        ("highest_score", 1),
+        ("average_score", 0.5),
+    )
+    @ddt.unpack
+    def test_rescore_after_refused_submissions(self, grading_method, expected):
+        """
+        Submissions that were never graded (sent too soon, or not a number) don't count in a rescore.
+        """
+        block = CapaFactory.create(attempts=0, grading_method=grading_method, override_get_score=False)
+        self._submit(block, "1.23")
+        block.submission_wait_seconds = 60
+        assert "You must wait" in self._submit(block, "2.34")["success"]
+        block.submission_wait_seconds = 0
+        assert "Invalid Input" in self._submit(block, "three")["success"]
+        self._submit(block, "3.14")
+        assert block.score.raw_earned == expected
+
+        assert self._rescored_grade(block) == expected
+
+    @ddt.data("always", "onreset")
+    def test_rescore_after_reset_with_new_seed(self, rerandomize):
+        """
+        An attempt at an earlier variant of a randomized problem keeps its score, because its
+        answer can't be graded against the current variant.
+        """
+        block = CapaFactory.create(
+            attempts=0, grading_method="average_score", rerandomize=rerandomize, override_get_score=False
+        )
+        self._submit(block, "3.14")
+        block.reset_problem({})
+        self._submit(block, "1.23")
+
+        with patch.object(
+            block.lcp, "get_grade_from_current_answers", wraps=block.lcp.get_grade_from_current_answers
+        ) as grade_answers:
+            assert self._rescored_grade(block) == 0.5
+        assert [call.args[0] for call in grade_answers.call_args_list] == [{CapaFactory.answer_key(): "1.23"}]
+
+    @ddt.data(
+        ("last_score", 0),
+        ("first_score", 1),
+        ("highest_score", 1),
+        ("average_score", 0.5),
+    )
+    @ddt.unpack
+    def test_rescore_after_attempts_are_reset(self, grading_method, expected):
+        """
+        Staff resetting a learner's attempts empties the history, but a rescore keeps the score.
+        """
+        block = CapaFactory.create(attempts=0, grading_method=grading_method, override_get_score=False)
+        self._submit(block, "3.14")
+        self._submit(block, "1.23")
+        # What the LMS does to the stored state.
+        block.attempts = 0
+        block.student_answers_history = []
+        block.correct_map_history = []
+        block.score_history = []
+        block.lcp = block.new_lcp(block.get_state_for_lcp())
+
+        assert self._rescored_grade(block) == expected
+
+    @ddt.data(
+        # The learner selected Reset between a wrong and a right answer, then a rescore paired the
+        # wrong answer with the only correctness map and lowered the grade.
+        ("last_score", ["1.23", "3.14"], 2, 1),
+        ("first_score", ["1.23", "3.14"], 2, 0),
+        ("highest_score", ["1.23", "3.14"], 2, 1),
+        ("average_score", ["1.23", "3.14"], 2, 0.5),
+        # An answer that isn't a number was refused, but still stored in the history.
+        ("last_score", ["three", "3.14"], 1, 1),
+        ("first_score", ["three", "3.14"], 1, 1),
+        ("highest_score", ["three", "3.14"], 1, 1),
+        ("average_score", ["three", "3.14"], 1, 1),
+    )
+    @ddt.unpack
+    def test_rescore_repairs_stored_state(self, grading_method, answers, attempts, expected):
+        """
+        Learner state written when refused answers were still added to the history is rescored correctly.
+        """
+        block = self._create_with_stored_state(grading_method, answers, attempts=attempts)
+
+        assert self._rescored_grade(block) == expected
+
+    @ddt.data(
+        ("last_score", "3.14", 1),
+        ("first_score", "3.14", 1),
+        ("highest_score", "3.14", 1),
+        ("average_score", "3.14", 1),
+        ("last_score", "1.23", 0),
+        ("first_score", "1.23", 1),
+        ("highest_score", "1.23", 1),
+        ("average_score", "1.23", 0.5),
+    )
+    @ddt.unpack
+    def test_rescore_stored_state_of_randomized_problem(self, grading_method, last_answer, expected):
+        """
+        An attempt at an earlier variant keeps its score when the history also holds a refused answer.
+        """
+        # "2.34" was right for the variant before Reset, and "5" was refused.
+        block = self._create_with_stored_state(grading_method, ["2.34", "5", last_answer], attempts=2)
+        block.rerandomize = RANDOMIZATION.ONRESET
+        block.score_history = [Score(raw_earned=1, raw_possible=1), Score(raw_earned=0, raw_possible=1)]
+
+        assert self._rescored_grade(block) == expected
+        assert self._rescored_grade(block) == expected
+
+    @ddt.data(
+        ("last_score", ("1.23", "3.14"), "5", 1),
+        ("first_score", ("1.23", "3.14"), "3.14", 0),
+        ("highest_score", ("1.23", "2.34"), "3.14", 0),
+        ("average_score", ("1.23", "3.14"), "5", 0.5),
+    )
+    @ddt.unpack
+    def test_rescore_ignores_stored_refused_answers(self, grading_method, answers, refused, expected):
+        """
+        Refused answers stored by older versions neither raise nor lower the grade.
+        """
+        block = CapaFactory.create(attempts=0, grading_method=grading_method, override_get_score=False)
+        for answer in answers:
+            self._submit(block, answer)
+        block.student_answers_history = [*block.student_answers_history, {CapaFactory.answer_key(): refused}]
+
+        assert self._rescored_grade(block) == expected
+
+    def test_rescore_when_current_answer_cannot_be_graded(self):
+        """
+        A rescore fails and keeps the learner's score when the current answer can't be graded.
+        """
+        block = self._create_with_stored_state("highest_score", ["three", "four"], attempts=1)
+        block.score = Score(raw_earned=1, raw_possible=1)
+
+        with pytest.raises(StudentInputError):
+            block.rescore(only_if_higher=False)
+
+        assert block.score == Score(raw_earned=1, raw_possible=1)
+
     def test_calculate_score_list(self):
         """
         Test that the `calculate_score_list` method returns the correct list of scores.
@@ -1944,7 +2141,7 @@ class ProblemBlockTest(unittest.TestCase):
         block = CapaFactory.create(correct=True, attempts=2)
         correct_map = CorrectMap(answer_id="1_2_1", correctness="correct", npoints=1)
         student_answers = {"1_2_1": "abcd"}
-        block.correct_map_history = [correct_map]
+        block.lcp.correct_map_history = [correct_map]
         block.student_answers_history = [student_answers]
 
         with patch.object(block.lcp, "get_grade_from_current_answers", return_value=correct_map):
@@ -2368,6 +2565,42 @@ class ProblemBlockTest(unittest.TestCase):
 
         onclick = etree.HTML(html).xpath("//button[contains(@class, 'submit-cta-link-button')]/@onclick")
         assert onclick == [f"emit_event({event_data!r})"]
+
+    def test_submit_disabled_cta_form(self):
+        """
+        The "Shift due dates" form posts its values with the CSRF token of the learner's request.
+        """
+        block = CapaFactory.create()
+        block.should_enable_submit_button = Mock(return_value=False)
+        cta_service = Mock()
+        cta_service.get_ctas.return_value = [
+            {
+                "link": "/reset",
+                "link_name": "Shift due dates",
+                "description": "Missed deadlines",
+                "form_values": {"course_id": "course-v1:edX+DemoX+Demo"},
+            }
+        ]
+        real_service = block.runtime.service
+
+        def service(blk, name):
+            return cta_service if name == "call_to_action" else real_service(blk, name)
+
+        request = RequestFactory().get("/")
+        request.META["CSRF_COOKIE"] = "a" * 32
+        set_current_request(request)
+        self.addCleanup(set_current_request, None)
+        with patch.object(block.runtime, "service", side_effect=service):
+            html = block.get_problem_html(encapsulate=False)
+
+        [form] = etree.HTML(html).xpath("//form[@action='/reset']")
+        values = {field.get("name"): field.get("value") for field in form.xpath(".//input")}
+        token = values.pop("csrfmiddlewaretoken")
+        assert values == {"course_id": "course-v1:edX+DemoX+Demo"}
+        request.method = "POST"
+        request.COOKIES[settings.CSRF_COOKIE_NAME] = "a" * 32
+        request.META["HTTP_X_CSRFTOKEN"] = token
+        assert CsrfViewMiddleware(Mock()).process_view(request, Mock(csrf_exempt=False), (), {}) is None
 
     @patch("xblock_problem.block.render_to_string")
     def test_get_problem_html(self, render_template):

@@ -18,6 +18,8 @@ import traceback
 from zoneinfo import ZoneInfo
 
 import nh3
+from crum import get_current_request
+from django.template.context_processors import csrf
 from django.template.loader import render_to_string
 from django.utils.encoding import smart_str
 from django.utils.functional import cached_property
@@ -48,6 +50,7 @@ from xblock.scorable import ScorableXBlockMixin, Score, ShowCorrectness
 
 from xblock_problem.capa import responsetypes
 from xblock_problem.capa.capa_problem import LoncapaProblem, LoncapaSystem
+from xblock_problem.capa.correctmap import CorrectMap
 from xblock_problem.capa.inputtypes import Status
 from xblock_problem.capa.responsetypes import LoncapaProblemError, ResponseError, StudentInputError
 from xblock_problem.capa.util import convert_files_to_filenames, get_inner_html_from_xpath
@@ -1369,6 +1372,11 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
             "submit_disabled_cta": submit_disabled_ctas[0] if submit_disabled_ctas else None,
         }
 
+        # The form of the "Shift due dates" button needs the CSRF token of the current request.
+        request = get_current_request()
+        if request:
+            context.update(csrf(request))
+
         html = render_to_string("problem.html", context)
 
         if encapsulate:
@@ -1786,7 +1794,6 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         self.lcp.has_saved_answers = False
         answers = self.make_dict_of_responses(data)
         answers_without_files = convert_files_to_filenames(answers)
-        self.student_answers_history.append(answers_without_files)
         event_info["answers"] = answers_without_files
 
         # Can override current time
@@ -1853,6 +1860,8 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
             self.set_state_from_lcp()
 
             current_score = self.score_from_lcp(self.lcp)
+            # Only graded answers go in the history: a refused submission has no score to pair with.
+            self.student_answers_history.append(answers_without_files)
             self.score_history.append(current_score)
             current_score = self.get_score_with_grading_method(current_score)
             self.set_score(current_score)
@@ -2306,15 +2315,27 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         Returns:
             Score: The score calculated based on the grading method.
         """
+        if not self.student_answers_history or len(self.student_answers_history) != self.attempts:
+            return self._rescore_unpaired_history()
         self.update_correctness_list()
         self.score_history = self.calculate_score_list()
-        grading_method_handler = GradingMethodHandler(
-            self.score,
-            self.grading_method,
-            self.score_history,
-            self.max_score(),
-        )
-        return grading_method_handler.get_score()
+        return self.get_score_with_grading_method(self.score)
+
+    def _rescore_unpaired_history(self) -> Score:
+        """
+        Rescore when the history doesn't hold exactly one answer per graded attempt.
+
+        Two kinds of state get here:
+            - Staff reset the attempts, which empties the history but keeps the learner's score.
+            - Refused submissions were once added to the history, and nothing says which ones they were.
+              Only the current answer is graded again, and the earlier attempts keep their scores.
+        """
+        self.lcp.context["attempt"] = max(self.attempts, 1)
+        if not self.attempts:
+            return self.score
+        self.update_correctness()
+        scores = self.score_history[:-1] + [self._score_from_correct_map(self.lcp.correct_map)]
+        return GradingMethodHandler(self.score, self.grading_method, scores, self.max_score()).get_score()
 
     def has_submitted_answer(self):
         """Return True if the learner has already submitted an answer."""
@@ -2333,6 +2354,18 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         """
         return self.score
 
+    def update_correctness(self):
+        """
+        Updates correct map of the LCP.
+        Operates by creating a new correctness map based on the current
+        state of the LCP, and updating the old correctness map of the LCP.
+        """
+        # Make sure that the attempt number is always at least 1 for grading purposes,
+        # even if the number of attempts have been reset and this problem is regraded.
+        self.lcp.context["attempt"] = max(self.attempts, 1)
+        new_correct_map = self.lcp.get_grade_from_current_answers(self.lcp.student_answers)
+        self.lcp.correct_map.update(new_correct_map)
+
     def update_correctness_list(self):
         """
         Updates the `correct_map_history` and the `correct_map` of the LCP.
@@ -2343,8 +2376,17 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         # Make sure that the attempt number is always at least 1 for grading purposes,
         # even if the number of attempts have been reset and this problem is regraded.
         self.lcp.context["attempt"] = max(self.attempts, 1)
+        # Reset empties `correct_map_history` but keeps the answers, so the maps belong to the last answers.
+        maps = self.lcp.correct_map_history
+        answers_before_reset = len(self.student_answers_history) - len(maps)
+        if self.rerandomize in [RANDOMIZATION.ALWAYS, RANDOMIZATION.ONRESET]:
+            # Those answers were given to another variant of the problem, so they can't be graded again.
+            student_answers_list = self.student_answers_history[answers_before_reset:]
+        else:
+            student_answers_list = self.student_answers_history
+            maps = [CorrectMap() for _ in range(answers_before_reset)] + maps
         new_correct_map_list = []
-        for student_answers, correct_map in zip(self.student_answers_history, self.correct_map_history, strict=False):
+        for student_answers, correct_map in zip(student_answers_list, maps, strict=True):
             new_correct_map = self.lcp.get_grade_from_current_answers(student_answers, correct_map)
             new_correct_map_list.append(new_correct_map)
         self.lcp.correct_map_history = new_correct_map_list
@@ -2355,20 +2397,32 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         """
         Returns the score calculated from the current problem state.
 
-        The score is calculated based on the grading method.
+        "Last Score" grades the current answer. The other grading methods grade every attempt.
         """
-        return self.get_rescore_with_grading_method()
+        if self.grading_method != GRADING_METHOD.LAST_SCORE:
+            return self.get_rescore_with_grading_method()
+        self.update_correctness()
+        return self._score_from_correct_map(self.lcp.correct_map)
 
     def calculate_score_list(self):
         """
-        Returns the score calculated from the current problem state.
+        Returns the score of each attempt, calculated from the current problem state.
+
+        Attempts without a correctness map couldn't be graded again, so they keep their score.
         """
-        new_score_list = []
+        kept = max(len(self.student_answers_history) - len(self.lcp.correct_map_history), 0)
+        new_score_list = self.score_history[:kept]
 
         for correct_map in self.lcp.correct_map_history:
-            new_score = self.lcp.calculate_score(correct_map)
-            new_score_list.append(Score(raw_earned=new_score["score"], raw_possible=new_score["total"]))
+            new_score_list.append(self._score_from_correct_map(correct_map))
         return new_score_list
+
+    def _score_from_correct_map(self, correct_map):
+        """
+        Returns the score associated with the given correctness map.
+        """
+        new_score = self.lcp.calculate_score(correct_map)
+        return Score(raw_earned=new_score["score"], raw_possible=new_score["total"])
 
     def score_from_lcp(self, lcp):
         """
