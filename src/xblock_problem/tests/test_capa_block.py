@@ -2084,6 +2084,46 @@ class ProblemBlockTest(unittest.TestCase):
 
         assert self._rescored_grade(block) == expected
 
+    @ddt.data(
+        ("last_score", 0),
+        ("first_score", 1),
+        ("highest_score", 1),
+        ("average_score", 0.5),
+    )
+    @ddt.unpack
+    def test_submit_after_rescore_of_stored_refused_answer(self, grading_method, expected):
+        """
+        A later submission is graded with the score from the rescore, not the one from before it.
+        """
+        # "3.14" is stored as incorrect, as if staff corrected the answer key afterwards.
+        block = self._create_with_stored_state(grading_method, ["three", "3.14"], attempts=1)
+        assert self._rescored_grade(block) == 1
+
+        self._submit(block, "1.23")
+
+        assert block.score.raw_earned == expected
+        assert self._rescored_grade(block) == expected
+
+    @ddt.data(
+        ("first_score", 1),
+        ("highest_score", 1),
+        ("average_score", 0.5),
+    )
+    @ddt.unpack
+    def test_rescore_ignores_saved_answer_with_stored_refused_answer(self, grading_method, expected):
+        """
+        An answer that was saved but never submitted doesn't replace the score of a submitted one.
+        """
+        block = CapaFactory.create(attempts=0, grading_method=grading_method, override_get_score=False)
+        answers = ["1.23", "3.14"] if grading_method == "average_score" else ["3.14"]
+        for answer in answers:
+            self._submit(block, answer)
+        block.student_answers_history = [{CapaFactory.answer_key(): "three"}, *block.student_answers_history]
+        block.save_problem({CapaFactory.input_key(): "2.34"})
+
+        assert self._rescored_grade(block) == expected
+        assert self._rescored_grade(block) == expected
+
     def test_rescore_when_current_answer_cannot_be_graded(self):
         """
         A rescore fails and keeps the learner's score when the current answer can't be graded.

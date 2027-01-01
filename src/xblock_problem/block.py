@@ -2333,9 +2333,12 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         self.lcp.context["attempt"] = max(self.attempts, 1)
         if not self.attempts:
             return self.score
+        if self.score_history and self.lcp.has_saved_answers:
+            # The current answer was saved but never submitted.
+            return self.get_score_with_grading_method(self.score)
         self.update_correctness()
-        scores = self.score_history[:-1] + [self._score_from_correct_map(self.lcp.correct_map)]
-        return GradingMethodHandler(self.score, self.grading_method, scores, self.max_score()).get_score()
+        self.score_history = self.score_history[:-1] + [self._score_from_correct_map(self.lcp.correct_map)]
+        return self.get_score_with_grading_method(self.score)
 
     def has_submitted_answer(self):
         """Return True if the learner has already submitted an answer."""
