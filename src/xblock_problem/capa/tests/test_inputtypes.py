@@ -557,7 +557,6 @@ class SchematicTest(unittest.TestCase):
             "analyses": analyses,
             "submit_analyses": submit_analyses,
             "response_data": RESPONSE_DATA,
-            "label_text": RESPONSE_DATA["label"],
             "describedby_html": DESCRIBEDBY.format(status_id=prob_id),
         }
 
@@ -738,7 +737,6 @@ class ChemicalEquationTest(unittest.TestCase):
             "size": self.size,
             "previewer": "/dummy-static/js/capa/chemical_equation_preview.js",
             "response_data": RESPONSE_DATA,
-            "label_text": RESPONSE_DATA["label"],
             "describedby_html": DESCRIBEDBY.format(status_id=prob_id),
         }
         assert context == expected
@@ -1209,7 +1207,6 @@ class TestChoiceText(unittest.TestCase):
             "show_correctness": "always",
             "submitted_message": "Answer received.",
             "response_data": RESPONSE_DATA,
-            "label_text": RESPONSE_DATA["label"],
             "describedby_html": DESCRIBEDBY.format(status_id=prob_id),
         }
         expected.update(state)

@@ -212,7 +212,6 @@ class TemplateTestCase(unittest.TestCase):
 
         for label in labels:
             self.context["response_data"]["label"] = label["actual"]
-            self.context["label_text"] = label["expected"]
             xml = self.render_to_xml(self.context)
 
             if aria_label:

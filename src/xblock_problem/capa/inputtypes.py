@@ -53,7 +53,6 @@ from calc.preview import latex_preview
 from chem import chemcalc
 from lxml import etree
 
-from xblock_problem.capa.util import html_to_text
 from xblock_problem.markup import HTML, Text
 from xblock_problem.stringify import stringify_children
 
@@ -867,7 +866,6 @@ class Schematic(InputTypeBase):
     def _extra_context(self):
         context = {
             "setup_script": f"{self.capa_system.STATIC_URL}js/capa/schematicinput.js",
-            "label_text": html_to_text(self.response_data.get("label", "")),
         }
 
         return context
@@ -1003,7 +1001,6 @@ class ChemicalEquationInput(InputTypeBase):
         """
         return {
             "previewer": f"{self.capa_system.STATIC_URL}js/capa/chemical_equation_preview.js",
-            "label_text": html_to_text(self.response_data.get("label", "")),
         }
 
     def handle_ajax(self, dispatch, data):
@@ -1546,11 +1543,7 @@ class ChoiceTextGroup(InputTypeBase):
         `input_type` is either 'radio' or 'checkbox' indicating whether the choices for
         this problem will have radiobuttons or checkboxes.
         """
-        return {
-            "input_type": self.html_input_type,
-            "choices": self._choices_with_text_input_values(),
-            "label_text": html_to_text(self.response_data.get("label", "")),
-        }
+        return {"input_type": self.html_input_type, "choices": self._choices_with_text_input_values()}
 
     def _choices_with_text_input_values(self):
         """

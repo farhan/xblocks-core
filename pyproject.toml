@@ -31,7 +31,6 @@ dependencies = [
     "chem",
     "defusedxml",
     "django>=4.2",
-    "django-crum",
     "edx-codejail",
     "edx-django-utils",
     "edx-opaque-keys",
