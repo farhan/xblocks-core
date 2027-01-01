@@ -2315,11 +2315,38 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         Returns:
             Score: The score calculated based on the grading method.
         """
+        if len(self.student_answers_history) > self.attempts > 0:
+            self._drop_refused_answers()
         if not self.student_answers_history or len(self.student_answers_history) != self.attempts:
             return self._rescore_unpaired_history()
         self.update_correctness_list()
         self.score_history = self.calculate_score_list()
         return self.get_score_with_grading_method(self.score)
+
+    def _can_be_graded(self, answers):
+        """Return False if `answers` would be refused, such as text in a number field."""
+        self.lcp.context["attempt"] = max(self.attempts, 1)
+        try:
+            self.lcp.get_grade_from_current_answers(answers, CorrectMap())
+        except (StudentInputError, ResponseError, LoncapaProblemError):
+            return False
+        return True
+
+    def _drop_refused_answers(self):
+        """
+        Remove refused submissions, which were once added to the history.
+
+        The history only changes if that leaves exactly one answer per graded attempt.
+        """
+        graded_answers = [answers for answers in self.student_answers_history if self._can_be_graded(answers)]
+        if len(graded_answers) == self.attempts:
+            self.student_answers_history = graded_answers
+
+    def _current_answer_was_refused(self):
+        """Return True if only the current answer can't be graded, not every answer."""
+        return not self._can_be_graded(self.lcp.student_answers) and any(
+            self._can_be_graded(answers) for answers in self.student_answers_history
+        )
 
     def _rescore_unpaired_history(self) -> Score:
         """
@@ -2327,14 +2354,15 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
 
         Two kinds of state get here:
             - Staff reset the attempts, which empties the history but keeps the learner's score.
-            - Refused submissions were once added to the history, and nothing says which ones they were.
+            - Refused submissions were once added to the history, and it isn't clear which ones they were:
+              an answer refused for being submitted too soon looks like a graded one.
               Only the current answer is graded again, and the earlier attempts keep their scores.
         """
         self.lcp.context["attempt"] = max(self.attempts, 1)
         if not self.attempts:
             return self.score
-        if self.score_history and self.lcp.has_saved_answers:
-            # The current answer was saved but never submitted.
+        if self.score_history and (self.lcp.has_saved_answers or self._current_answer_was_refused()):
+            # The current answer was never graded.
             return self.get_score_with_grading_method(self.score)
         self.update_correctness()
         self.score_history = self.score_history[:-1] + [self._score_from_correct_map(self.lcp.correct_map)]

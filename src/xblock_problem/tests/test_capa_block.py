@@ -1906,6 +1906,11 @@ class ProblemBlockTest(unittest.TestCase):
         """Submit `answer` to a problem created by CapaFactory."""
         return block.submit_problem({CapaFactory.input_key(): answer})
 
+    def _submit_refused_answer_like_older_versions(self, block):
+        """Submit an answer that isn't a number. Older versions also stored it in the history."""
+        block.submit_problem({CapaFactory.input_key(): "three"})
+        block.student_answers_history = [*block.student_answers_history, {CapaFactory.answer_key(): "three"}]
+
     def _rescored_grade(self, block):
         """Rescore the problem and return the earned points of the published grade."""
         with patch.object(block.runtime, "publish") as publish:
@@ -2123,6 +2128,43 @@ class ProblemBlockTest(unittest.TestCase):
 
         assert self._rescored_grade(block) == expected
         assert self._rescored_grade(block) == expected
+
+    @ddt.data(
+        ("first_score", None),
+        ("highest_score", None),
+        ("average_score", None),
+        # The learner saved another answer after the refused one.
+        ("first_score", "1.23"),
+        ("highest_score", "1.23"),
+        ("average_score", "1.23"),
+    )
+    @ddt.unpack
+    def test_rescore_regrades_attempts_before_stored_refused_answer(self, grading_method, saved_answer):
+        """
+        A refused answer that is still the current one doesn't stop the attempts from being graded again.
+        """
+        # "3.14" is stored as incorrect, as if staff corrected the answer key afterwards.
+        block = self._create_with_stored_state(grading_method, ["3.14"], attempts=1)
+        self._submit_refused_answer_like_older_versions(block)
+        if saved_answer:
+            block.save_problem({CapaFactory.input_key(): saved_answer})
+
+        assert self._rescored_grade(block) == 1
+        assert self._rescored_grade(block) == 1
+
+    @ddt.data("first_score", "highest_score", "average_score")
+    def test_rescore_keeps_score_when_refused_answers_are_unknown(self, grading_method):
+        """
+        The score is kept when the current answer was refused and the history can't be matched to the attempts.
+        """
+        block = CapaFactory.create(attempts=0, grading_method=grading_method, override_get_score=False)
+        self._submit(block, "3.14")
+        # Refused because it was submitted too soon, so nothing shows that it was never graded.
+        block.student_answers_history = [*block.student_answers_history, {CapaFactory.answer_key(): "2.34"}]
+        self._submit_refused_answer_like_older_versions(block)
+
+        assert self._rescored_grade(block) == 1
+        assert self._rescored_grade(block) == 1
 
     def test_rescore_when_current_answer_cannot_be_graded(self):
         """
